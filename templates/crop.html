@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Crop Recommendation | AgriAI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <style>
+    /* ── force dark theme so it works even if style.css vars aren't loaded ── */
+    :root {
+      --bg: #07150d;
+      --panel: #10271b;
+      --panel-2: #173723;
+      --text: #effff5;
+      --muted: #cce6d1;
+      --line: rgba(157, 224, 179, 0.12);
+      --accent: #4fd18f;
+      --accent-2: #8de5b7;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: radial-gradient(circle at top, #0e2015 0%, #07150d 50%);
+      color: #effff5;
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+    }
+
+    .crop-container {
+      width: min(900px, calc(100% - 24px));
+      margin: 0 auto;
+      padding: 32px 0 48px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    /* left column — form */
+    .form-panel {
+      background: linear-gradient(180deg, rgba(18,42,27,0.96), rgba(8,17,12,0.98));
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 20px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.25);
+    }
+    .form-panel .panel-header { display: flex; justify-content: space-between; align-items: end; margin-bottom: 16px; }
+    .form-panel .panel-header h2 { margin: 4px 0 0; font-size: 1.35rem; }
+
+    /* input groups */
+    .input-group-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .input-group-grid.two { grid-template-columns: 1fr 1fr; }
+    .field label { display: block; font-size: 0.82rem; color: var(--accent-2); margin-bottom: 5px; letter-spacing: 0.04em; }
+    .field input {
+      width: 100%;
+      background: #071510;
+      border: 1px solid rgba(157,224,179,0.2);
+      border-radius: 12px;
+      padding: 9px 12px;
+      color: #effff5;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .field input:focus { border-color: #4fd18f; background: #0a1e12; }
+    .field input::placeholder { color: rgba(204,230,209,0.3); }
+    .field .hint { font-size: 0.75rem; color: var(--muted); margin-top: 4px; opacity: 0.7; }
+
+    /* sample buttons */
+    .sample-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .sample-btn {
+      border: 1px solid var(--line); border-radius: 999px;
+      padding: 5px 13px; font-size: 0.82rem;
+      background: rgba(255,255,255,0.04); color: var(--muted);
+      cursor: pointer; transition: border-color 0.2s, color 0.2s;
+    }
+    .sample-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* right column — result */
+    .result-panel { display: flex; flex-direction: column; gap: 14px; }
+
+    .result-main {
+      background: linear-gradient(180deg, rgba(18,42,27,0.96), rgba(8,17,12,0.98));
+      border: 1px solid var(--line); border-radius: 24px;
+      padding: 20px; box-shadow: 0 18px 40px rgba(0,0,0,0.25);
+      min-height: 220px; display: flex; align-items: center; justify-content: center;
+    }
+    .result-placeholder { text-align: center; color: var(--muted); opacity: 0.5; }
+    .result-placeholder .icon { font-size: 2.5rem; margin-bottom: 8px; }
+
+    .result-content { width: 100%; }
+    .result-content .crop-label {
+      font-size: 0.75rem; text-transform: uppercase;
+      letter-spacing: 0.28em; color: var(--accent-2); margin-bottom: 6px;
+    }
+    .result-content .crop-name {
+      font-size: clamp(1.8rem, 4vw, 2.6rem);
+      font-weight: 700; line-height: 1.1;
+      margin: 0 0 14px; text-transform: capitalize;
+    }
+    .result-content .confidence-pill {
+      border: 1px solid var(--line); background: rgba(79,209,143,0.08);
+      color: var(--accent); padding: 6px 14px; border-radius: 999px;
+      font-size: 0.85rem; display: inline-block; margin-bottom: 16px;
+    }
+
+    .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .info-card {
+      border: 1px solid var(--line); border-radius: 18px;
+      padding: 14px; background: rgba(255,255,255,0.03);
+    }
+    .info-card h3 { margin: 0 0 6px; font-size: 0.85rem; color: var(--accent-2); }
+    .info-card p  { margin: 0; font-weight: 600; color: #effff5; font-size: 0.93rem; line-height: 1.4; }
+
+    /* spinner */
+    .spinner {
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 3px solid var(--line);
+      border-top-color: var(--accent);
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 10px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* error */
+    .error-box {
+      border: 1px solid rgba(255,80,80,0.3); border-radius: 16px;
+      padding: 14px; background: rgba(255,80,80,0.06);
+      color: #ff9a9a; font-size: 0.9rem;
+    }
+
+    /* mini stat boxes */
+    .mini-stat { border: 1px solid var(--line); border-radius: 18px; padding: 14px; background: rgba(255,255,255,0.03); }
+    .mini-stat strong { display: block; font-size: 1.5rem; color: var(--accent-2); }
+    .mini-stat span { color: var(--muted); font-size: 0.95rem; }
+
+    /* primary button */
+    .primary-btn {
+      border: none; border-radius: 12px; padding: 10px 14px;
+      font-weight: 700; color: #052211;
+      background: linear-gradient(135deg, #4fd18f, #8de5b7);
+      cursor: pointer; box-shadow: 0 8px 22px rgba(79,209,143,0.22);
+      width: 100%; margin-top: 14px; font-size: 1rem;
+    }
+    .primary-btn:hover { opacity: 0.9; }
+    .primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .eyebrow {
+      text-transform: uppercase; letter-spacing: 0.28em;
+      font-size: 0.75rem; color: var(--accent-2); margin: 0 0 4px;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 720px) {
+      .crop-container { grid-template-columns: 1fr; }
+      .input-group-grid { grid-template-columns: 1fr 1fr; }
+      .input-group-grid.two { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 480px) {
+      .input-group-grid, .input-group-grid.two { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HERO HEADER -->
+  <div style="text-align:center; padding:40px 24px 16px;">
+    <h1 style="font-size:clamp(1.8rem,5vw,3rem); line-height:1.1; margin:0 0 10px; color:#effff5;">
+      Crop Recommendation
+    </h1>
+    <p style="color:#cce6d1; font-size:1.03rem; margin:0 auto; max-width:520px;">
+      Enter your soil and climate values — our Random Forest model predicts the best crop with 99% accuracy.
+    </p>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="crop-container">
+
+    <!-- LEFT — INPUT FORM -->
+    <div class="form-panel">
+      <div class="panel-header">
+        <div>
+          <p class="eyebrow">Soil & Climate</p>
+          <h2 style="margin:4px 0 0; font-size:1.35rem; color:#effff5;">Parameters</h2>
+        </div>
+      </div>
+
+      <!-- SAMPLE BUTTONS -->
+      <div class="sample-row">
+        <span style="font-size:0.78rem; color:var(--muted); align-self:center; opacity:0.6;">Try sample:</span>
+        <button class="sample-btn" onclick="fillSample(90,42,43,20.87,82,6.5,202.9)">🌾 Rice</button>
+        <button class="sample-btn" onclick="fillSample(85,58,41,23.6,65.4,7.0,67.2)">🌽 Maize</button>
+        <button class="sample-btn" onclick="fillSample(20,68,38,23.7,64.2,7.6,67.6)">☕ Coffee</button>
+        <button class="sample-btn" onclick="fillSample(80,40,40,27.0,80,5.7,200.0)">🍌 Banana</button>
+      </div>
+
+      <form id="cropForm">
+        <!-- NPK -->
+        <div class="input-group-grid">
+          <div class="field">
+            <label>Nitrogen (N)</label>
+            <input type="number" name="N" id="N" placeholder="e.g. 90" min="0" max="140" required/>
+            <div class="hint">kg/ha · 0–140</div>
+          </div>
+          <div class="field">
+            <label>Phosphorus (P)</label>
+            <input type="number" name="P" id="P" placeholder="e.g. 42" min="5" max="145" required/>
+            <div class="hint">kg/ha · 5–145</div>
+          </div>
+          <div class="field">
+            <label>Potassium (K)</label>
+            <input type="number" name="K" id="K" placeholder="e.g. 43" min="5" max="205" required/>
+            <div class="hint">kg/ha · 5–205</div>
+          </div>
+        </div>
+
+        <!-- TEMP + HUMIDITY -->
+        <div class="input-group-grid two">
+          <div class="field">
+            <label>Temperature (°C)</label>
+            <input type="number" step="0.01" name="temperature" id="temperature"
+                   placeholder="e.g. 20.87" min="8" max="44" required/>
+            <div class="hint">8–44 °C</div>
+          </div>
+          <div class="field">
+            <label>Humidity (%)</label>
+            <input type="number" step="0.01" name="humidity" id="humidity"
+                   placeholder="e.g. 82.0" min="14" max="100" required/>
+            <div class="hint">14–100 %</div>
+          </div>
+        </div>
+
+        <!-- PH + RAINFALL -->
+        <div class="input-group-grid two">
+          <div class="field">
+            <label>Soil pH</label>
+            <input type="number" step="0.01" name="ph" id="ph"
+                   placeholder="e.g. 6.5" min="3.5" max="9.5" required/>
+            <div class="hint">3.5–9.5</div>
+          </div>
+          <div class="field">
+            <label>Rainfall (mm)</label>
+            <input type="number" step="0.01" name="rainfall" id="rainfall"
+                   placeholder="e.g. 202.9" min="20" max="300" required/>
+            <div class="hint">20–300 mm</div>
+          </div>
+        </div>
+
+        <button type="submit" class="primary-btn" id="predictBtn">
+          Recommend Crop →
+        </button>
+      </form>
+    </div>
+
+    <!-- RIGHT — RESULT -->
+    <div class="result-panel">
+
+      <!-- MAIN RESULT BOX -->
+      <div class="result-main" id="resultMain">
+        <div class="result-placeholder" id="placeholder">
+          <div class="icon">🌱</div>
+          <p style="margin:0; font-size:0.95rem;">Fill in the parameters<br/>and click Recommend</p>
+        </div>
+
+        <div id="loadingDiv" class="hidden" style="text-align:center;">
+          <div class="spinner"></div>
+          <p style="color:var(--muted); font-size:0.9rem; margin:0;">Analyzing soil conditions...</p>
+        </div>
+
+        <div class="result-content hidden" id="resultContent">
+          <div class="crop-label">Recommended Crop</div>
+          <div class="crop-name" id="cropName">—</div>
+          <div class="confidence-pill">✓ Best match for your soil</div>
+          <div class="details-grid">
+            <div class="info-card">
+              <h3>Best Season</h3>
+              <p id="cropSeason">—</p>
+            </div>
+            <div class="info-card">
+              <h3>Farming Tip</h3>
+              <p id="cropTip">—</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ERROR -->
+      <div class="error-box hidden" id="errorCard">
+        ⚠ <span id="errorMsg">Something went wrong.</span>
+      </div>
+
+      <!-- MODEL INFO -->
+      <div style="background:linear-gradient(180deg,rgba(18,42,27,0.96),rgba(8,17,12,0.98));
+                  border:1px solid var(--line); border-radius:24px; padding:20px;
+                  box-shadow:0 18px 40px rgba(0,0,0,0.25);">
+        <p class="eyebrow" style="margin:0 0 12px;">Model Info</p>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <div class="mini-stat">
+            <strong>99.3%</strong>
+            <span>Accuracy</span>
+          </div>
+          <div class="mini-stat">
+            <strong>22</strong>
+            <span>Crop Types</span>
+          </div>
+          <div class="mini-stat">
+            <strong>2,200</strong>
+            <span>Training Samples</span>
+          </div>
+          <div class="mini-stat">
+            <strong>RF</strong>
+            <span>Random Forest</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    function fillSample(N, P, K, temp, hum, ph, rain) {
+      document.getElementById('N').value           = N;
+      document.getElementById('P').value           = P;
+      document.getElementById('K').value           = K;
+      document.getElementById('temperature').value = temp;
+      document.getElementById('humidity').value    = hum;
+      document.getElementById('ph').value          = ph;
+      document.getElementById('rainfall').value    = rain;
+    }
+
+    document.getElementById('cropForm').addEventListener('submit', async function(e) {
+      e.preventDefault();
+
+      document.getElementById('placeholder').classList.add('hidden');
+      document.getElementById('resultContent').classList.add('hidden');
+      document.getElementById('errorCard').classList.add('hidden');
+      document.getElementById('loadingDiv').classList.remove('hidden');
+      document.getElementById('predictBtn').disabled = true;
+      document.getElementById('predictBtn').textContent = 'Analyzing...';
+
+      try {
+        const res  = await fetch('/predict_crop', { method: 'POST', body: new FormData(this) });
+        const data = await res.json();
+
+        document.getElementById('loadingDiv').classList.add('hidden');
+        document.getElementById('predictBtn').disabled = false;
+        document.getElementById('predictBtn').textContent = 'Recommend Crop →';
+
+        if (data.error) {
+          document.getElementById('errorMsg').textContent = data.error;
+          document.getElementById('errorCard').classList.remove('hidden');
+          document.getElementById('placeholder').classList.remove('hidden');
+        } else {
+          document.getElementById('cropName').textContent   = data.crop;
+          document.getElementById('cropSeason').textContent = data.season;
+          document.getElementById('cropTip').textContent    = data.tip;
+          document.getElementById('resultContent').classList.remove('hidden');
+        }
+      } catch (err) {
+        document.getElementById('loadingDiv').classList.add('hidden');
+        document.getElementById('predictBtn').disabled = false;
+        document.getElementById('predictBtn').textContent = 'Recommend Crop →';
+        document.getElementById('errorMsg').textContent = 'Network error. Is Flask running?';
+        document.getElementById('errorCard').classList.remove('hidden');
+        document.getElementById('placeholder').classList.remove('hidden');
+      }
+    });
+  </script>
+</body>
+</html>
